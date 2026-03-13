@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Explorador Espacial – Planeta X</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --neon-cyan:   #00f5ff;
+    --neon-orange: #ff6a00;
+    --neon-green:  #39ff14;
+    --neon-pink:   #ff0080;
+    --gold:        #ffd700;
+    --dark:        #02030f;
+    --panel-bg:    rgba(0,10,30,0.85);
+    --panel-border:#0a4a8a;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--dark);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--neon-cyan);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HUD TOP BAR ─────────────────────────────── */
+  #hud-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 28px;
+    background: linear-gradient(90deg, #000a1f, #001228, #000a1f);
+    border-bottom: 1px solid var(--neon-cyan);
+    position: relative; z-index: 10;
+    box-shadow: 0 0 20px rgba(0,245,255,0.15);
+  }
+  .hud-logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1em; font-weight: 900;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 20px var(--neon-cyan), 0 0 40px rgba(0,245,255,0.4);
+    letter-spacing: 3px;
+  }
+  .hud-badge {
+    font-size: 0.72em; color: #4a8aaa;
+    letter-spacing: 2px; padding-top: 2px;
+  }
+  .phase-indicator {
+    display: flex; gap: 8px; align-items: center;
+  }
+  .phase-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    border: 1px solid #4a8aaa; background: transparent;
+    transition: all 0.5s;
+  }
+  .phase-dot.active { background: var(--neon-cyan); box-shadow: 0 0 10px var(--neon-cyan); }
+  .phase-dot.done   { background: var(--neon-green); box-shadow: 0 0 10px var(--neon-green); }
+  #speed-display {
+    font-family: 'Orbitron', sans-serif; font-size: 0.85em;
+    color: var(--gold); letter-spacing: 2px;
+  }
+
+  /* ── MAIN LAYOUT ──────────────────────────────── */
+  #main {
+    display: grid;
+    grid-template-columns: 260px 1fr 260px;
+    gap: 0;
+    height: calc(100vh - 57px);
+  }
+
+  /* ── SIDE PANELS ──────────────────────────────── */
+  .side-panel {
+    background: var(--panel-bg);
+    border-right: 1px solid var(--panel-border);
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 14px;
+    overflow-y: auto;
+    backdrop-filter: blur(10px);
+  }
+  .side-panel.right { border-right: none; border-left: 1px solid var(--panel-border); }
+
+  .panel-section {
+    border: 1px solid #0a3a6a;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .panel-section-title {
+    background: linear-gradient(90deg, #001832, #002448);
+    padding: 7px 12px;
+    font-size: 0.68em; letter-spacing: 3px;
+    color: var(--neon-cyan);
+    border-bottom: 1px solid #0a3a6a;
+    font-family: 'Orbitron', sans-serif;
+  }
+  .panel-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 12px;
+    border-bottom: 1px solid #051525;
+    font-size: 0.72em;
+  }
+  .panel-row:last-child { border-bottom: none; }
+  .panel-label { color: #4a8aaa; }
+  .panel-value { color: var(--neon-cyan); font-weight: bold; transition: color 0.3s; }
+  .panel-value.highlight { color: var(--gold); }
+  .panel-value.green { color: var(--neon-green); }
+  .panel-value.orange { color: var(--neon-orange); }
+  .val-anim { animation: flashVal 0.4s ease; }
+  @keyframes flashVal {
+    0%,100% { opacity:1 } 50% { opacity:0.2; color: var(--gold); }
+  }
+
+  /* ── FORCE BARS ───────────────────────────────── */
+  .force-bars { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .fbar-row { display: flex; flex-direction: column; gap: 3px; }
+  .fbar-label { font-size: 0.65em; color: #4a8aaa; letter-spacing: 1px; }
+  .fbar-track { height: 6px; background: #071525; border-radius: 3px; overflow:hidden; }
+  .fbar-fill { height: 100%; border-radius: 3px; transition: width 1.2s cubic-bezier(0.22,1,0.36,1); }
+  .fbar-fp { background: linear-gradient(90deg, #0088ff, #00f5ff); }
+  .fbar-fv { background: linear-gradient(90deg, #ff6a00, #ff3300); }
+  .fbar-ff { background: linear-gradient(90deg, #ff0080, #aa00aa); }
+  .fbar-ft { background: linear-gradient(90deg, #ffd700, #ffaa00); }
+
+  /* ── VECTOR TABLE ─────────────────────────────── */
+  .vec-table { font-size: 0.63em; padding: 8px 12px; }
+  .vec-row { display: flex; gap: 6px; padding: 4px 0; border-bottom: 1px solid #051525; }
+  .vec-row:last-child { border-bottom: none; }
+  .vec-name { color: #4a8aaa; width: 60px; flex-shrink: 0; }
+  .vec-val { color: var(--neon-cyan); flex:1; }
+  .vec-angle { color: var(--gold); width: 55px; text-align: right; }
+
+  /* ── CANVAS AREA ──────────────────────────────── */
+  #canvas-area {
+    position: relative; overflow: hidden;
+    background: #000005;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ── TOOLTIP ──────────────────────────────────── */
+  #tooltip {
+    position: absolute; pointer-events: none;
+    background: rgba(0,10,30,0.95); border: 1px solid var(--neon-cyan);
+    border-radius: 6px; padding: 10px 14px;
+    font-size: 0.72em; line-height: 1.7;
+    display: none; z-index: 30;
+    box-shadow: 0 0 20px rgba(0,245,255,0.3);
+    max-width: 200px;
+  }
+  #tooltip.show { display: block; }
+  #tooltip b { color: var(--gold); }
+
+  /* ── CONTROLS ─────────────────────────────────── */
+  #controls {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 12px; z-index: 20; flex-wrap: wrap; justify-content: center;
+  }
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.72em; letter-spacing: 2px;
+    padding: 10px 22px;
+    border: 1px solid currentColor;
+    border-radius: 4px; cursor: pointer;
+    background: rgba(0,10,30,0.8);
+    transition: all 0.2s;
+    text-transform: uppercase;
+    position: relative; overflow: hidden;
+  }
+  .btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: currentColor; opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .btn:hover::after { opacity: 0.1; }
+  .btn:active { transform: scale(0.96); }
+  .btn-play  { color: var(--neon-green); }
+  .btn-pause { color: var(--gold); }
+  .btn-reset { color: var(--neon-orange); }
+  .btn-speed { color: var(--neon-cyan); }
+  .btn-toggle { color: #7a9aaa; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ── PHASE LABEL ──────────────────────────────── */
+  #phase-label {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    font-family: 'Orbitron', sans-serif; font-size: 0.82em; letter-spacing: 3px;
+    padding: 7px 22px;
+    background: rgba(0,10,30,0.85);
+    border: 1px solid var(--neon-cyan);
+    border-radius: 20px;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 10px var(--neon-cyan);
+    z-index: 20;
+    transition: all 0.5s;
+    white-space: nowrap;
+  }
+
+  /* ── PROGRESS BAR ─────────────────────────────── */
+  #progress-bar-wrap {
+    position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%);
+    width: 340px; z-index: 20;
+  }
+  #progress-bar-track {
+    height: 3px; background: #051525; border-radius: 2px;
+  }
+  #progress-bar-fill {
+    height: 100%; background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    border-radius: 2px; width: 0%;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px var(--neon-cyan);
+  }
+
+  /* ── LEGEND ───────────────────────────────────── */
+  #legend {
+    position: absolute; top: 58px; right: 10px;
+    display: flex; flex-direction: column; gap: 5px;
+    z-index: 20;
+  }
+  .leg-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.62em; color: #7a9aaa;
+    background: rgba(0,5,20,0.7); padding: 4px 10px; border-radius: 4px;
+    border: 1px solid #0a2a4a;
+  }
+  .leg-line { width: 22px; height: 3px; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ══ HUD TOP ══════════════════════════════════════════════════ -->
+<div id="hud-top">
+  <div>
+    <div class="hud-logo">🚀 EXPLORADOR ESPACIAL · PLANETA X</div>
+    <div class="hud-badge">SIMULACIÓN VECTORIAL · FÍSICA MECÁNICA</div>
+  </div>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+    <div style="font-size:0.65em;color:#4a8aaa;letter-spacing:3px">PROGRESO DE MISIÓN</div>
+    <div class="phase-indicator">
+      <span style="font-size:0.65em;color:#4a8aaa">INICIO</span>
+      <div class="phase-dot" id="dot0"></div>
+      <div style="width:30px;height:1px;background:#0a3a6a"></div>
+      <div class="phase-dot" id="dot1"></div>
+      <div style="width:30px;height:1px;background:#0a3a6a"></div>
+      <div class="phase-dot" id="dot2"></div>
+      <div style="width:30px;height:1px;background:#0a3a6a"></div>
+      <div class="phase-dot" id="dot3"></div>
+      <span style="font-size:0.65em;color:#4a8aaa">FIN</span>
+    </div>
+  </div>
+  <div id="speed-display">VELOCIDAD: 1×</div>
+</div>
+
+<!-- ══ MAIN ═════════════════════════════════════════════════════ -->
+<div id="main">
+
+  <!-- LEFT PANEL -->
+  <div class="side-panel">
+    <div class="panel-section">
+      <div class="panel-section-title">📍 POSICIÓN EXPLORADOR</div>
+      <div class="panel-row"><span class="panel-label">X actual</span><span class="panel-value" id="val-x">0.00</span></div>
+      <div class="panel-row"><span class="panel-label">Y actual</span><span class="panel-value" id="val-y">0.00</span></div>
+      <div class="panel-row"><span class="panel-label">Destino X</span><span class="panel-value highlight">6.00</span></div>
+      <div class="panel-row"><span class="panel-label">Destino Y</span><span class="panel-value highlight">10.00</span></div>
+      <div class="panel-row"><span class="panel-label">Distancia</span><span class="panel-value orange" id="val-dist">—</span></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">⚡ MAGNITUDES DE FUERZA</div>
+      <div class="force-bars">
+        <div class="fbar-row">
+          <div class="fbar-label">PROPULSIÓN · 1044 N</div>
+          <div class="fbar-track"><div class="fbar-fill fbar-fp" id="bar-fp" style="width:0%"></div></div>
+        </div>
+        <div class="fbar-row">
+          <div class="fbar-label">VIENTO · 510 N</div>
+          <div class="fbar-track"><div class="fbar-fill fbar-fv" id="bar-fv" style="width:0%"></div></div>
+        </div>
+        <div class="fbar-row">
+          <div class="fbar-label">FRICCIÓN · 70.7 N</div>
+          <div class="fbar-track"><div class="fbar-fill fbar-ff" id="bar-ff" style="width:0%"></div></div>
+        </div>
+        <div class="fbar-row">
+          <div class="fbar-label">RESULTANTE · 474.22 N</div>
+          <div class="fbar-track"><div class="fbar-fill fbar-ft" id="bar-ft" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">📐 VECTORES – PARTE 1</div>
+      <div class="vec-table">
+        <div class="vec-row">
+          <div class="vec-name" style="color:#00aaff">F⃗ propul.</div>
+          <div class="vec-val">999.97î+300.00ĵ</div>
+          <div class="vec-angle">16.70°</div>
+        </div>
+        <div class="vec-row">
+          <div class="vec-name" style="color:#ff6a00">F⃗ viento</div>
+          <div class="vec-val">−500.10î−100.02ĵ</div>
+          <div class="vec-angle">191.31°</div>
+        </div>
+        <div class="vec-row">
+          <div class="vec-name" style="color:#ff0080">F⃗ fricción</div>
+          <div class="vec-val">−49.99î−49.99ĵ</div>
+          <div class="vec-angle">−135°</div>
+        </div>
+        <div class="vec-row" style="border-top:1px solid #0a3a6a;margin-top:4px;padding-top:8px">
+          <div class="vec-name" style="color:#ffd700">F⃗T total</div>
+          <div class="vec-val">449.88î+149.99ĵ</div>
+          <div class="vec-angle">18.44°</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">🌡 ESTADO</div>
+      <div class="panel-row"><span class="panel-label">Fase</span><span class="panel-value" id="val-fase">INICIO</span></div>
+      <div class="panel-row"><span class="panel-label">t simulado</span><span class="panel-value" id="val-t">0.00 s</span></div>
+      <div class="panel-row"><span class="panel-label">Masa</span><span class="panel-value">100 kg</span></div>
+    </div>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-area">
+    <canvas id="c"></canvas>
+    <div id="phase-label">LISTO PARA INICIAR</div>
+
+    <div id="legend">
+      <div class="leg-item"><div class="leg-line" style="background:#00aaff"></div>F propulsión</div>
+      <div class="leg-item"><div class="leg-line" style="background:#ff6a00"></div>F viento</div>
+      <div class="leg-item"><div class="leg-line" style="background:#ff0080"></div>F fricción</div>
+      <div class="leg-item"><div class="leg-line" style="background:#ffd700"></div>F resultante</div>
+      <div class="leg-item"><div class="leg-line" style="background:#00f5ff;border-style:dashed;height:0;border-top:2px dashed #00f5ff"></div>Trayectoria</div>
+      <div class="leg-item"><div class="leg-line" style="background:#39ff14"></div>Corrección</div>
+    </div>
+
+    <div id="progress-bar-wrap">
+      <div id="progress-bar-track"><div id="progress-bar-fill"></div></div>
+    </div>
+
+    <div id="controls">
+      <button class="btn btn-play"  id="btn-play"  onclick="startAnim()">▶ INICIAR</button>
+      <button class="btn btn-pause" id="btn-pause" onclick="togglePause()" disabled>⏸ PAUSAR</button>
+      <button class="btn btn-reset" onclick="resetAnim()">↺ REINICIAR</button>
+      <button class="btn btn-speed" onclick="cycleSpeed()">⚡ VELOCIDAD</button>
+      <button class="btn btn-toggle" onclick="toggleVectors()">👁 VECTORES</button>
+    </div>
+
+    <div id="tooltip"></div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="side-panel right">
+    <div class="panel-section">
+      <div class="panel-section-title">🎯 CORRECCIÓN – PARTE 2</div>
+      <div class="panel-row"><span class="panel-label">Δx</span><span class="panel-value orange">−50.00 u</span></div>
+      <div class="panel-row"><span class="panel-label">Δy</span><span class="panel-value orange">−9.00 u</span></div>
+      <div class="panel-row"><span class="panel-label">|d⃗|</span><span class="panel-value">50.80 u</span></div>
+      <div class="panel-row"><span class="panel-label">θ</span><span class="panel-value">190.20°</span></div>
+      <div class="panel-row"><span class="panel-label">ax</span><span class="panel-value">−4.00 m/s²</span></div>
+      <div class="panel-row"><span class="panel-label">ay</span><span class="panel-value">−0.72 m/s²</span></div>
+      <div class="panel-row"><span class="panel-label">Fx</span><span class="panel-value orange">−400 N</span></div>
+      <div class="panel-row"><span class="panel-label">Fy</span><span class="panel-value orange">−72 N</span></div>
+      <div class="panel-row"><span class="panel-label">|F⃗|</span><span class="panel-value green">406.43 N</span></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">📡 TELEMETRÍA EN VIVO</div>
+      <div class="panel-row"><span class="panel-label">Vx</span><span class="panel-value" id="val-vx">— m/s</span></div>
+      <div class="panel-row"><span class="panel-label">Vy</span><span class="panel-value" id="val-vy">— m/s</span></div>
+      <div class="panel-row"><span class="panel-label">|F⃗| activo</span><span class="panel-value" id="val-fmag">— N</span></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">📋 LOG DE EVENTOS</div>
+      <div id="log" style="padding:8px 12px;font-size:0.63em;color:#4a8aaa;line-height:2;max-height:170px;overflow-y:auto;"></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-section-title">ℹ️ INSTRUCCIONES</div>
+      <div style="padding:10px 12px;font-size:0.63em;color:#4a8aaa;line-height:1.8">
+        1. Presiona <span style="color:var(--neon-green)">▶ INICIAR</span><br>
+        2. Observa las 3 fases:<br>
+        &nbsp;&nbsp;• Despliegue de vectores<br>
+        &nbsp;&nbsp;• Movimiento a (56,19)<br>
+        &nbsp;&nbsp;• Corrección a fuente (6,10)<br>
+        3. Ajusta la <span style="color:var(--neon-cyan)">⚡ VELOCIDAD</span><br>
+        4. Pasa el mouse por los<br>
+        &nbsp;&nbsp;&nbsp;puntos clave para ver datos
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════
+// CONFIG
+// ════════════════════════════════════════════════
+const ORIGIN    = { x: 0,  y: 0  };
+const POS_FINAL = { x: 56, y: 19 };
+const FUENTE    = { x: 6,  y: 10 };
+
+const FORCES = [
+  { name:"Propulsión", fx:999.97,  fy:300.00,  color:"#00aaff", mag:1044 },
+  { name:"Viento",     fx:-500.10, fy:-100.02, color:"#ff6a00", mag:510  },
+  { name:"Fricción",   fx:-49.99,  fy:-49.99,  color:"#ff0080", mag:70.7 },
+];
+const FT = { fx: 449.88, fy: 149.99, mag: 474.22 };
+const FC = { fx: -400,   fy: -72,    mag: 406.43 };
+
+// ════════════════════════════════════════════════
+// CANVAS
+// ════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const area   = document.getElementById('canvas-area');
+
+function resize() {
+  canvas.width  = area.clientWidth;
+  canvas.height = area.clientHeight;
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+const WX_MIN=-8, WX_MAX=74, WY_MIN=-6, WY_MAX=28;
+function wx(x){ return (x-WX_MIN)/(WX_MAX-WX_MIN)*canvas.width; }
+function wy(y){ return canvas.height-(y-WY_MIN)/(WY_MAX-WY_MIN)*canvas.height; }
+function wdx(dx){ return dx/(WX_MAX-WX_MIN)*canvas.width; }
+function wdy(dy){ return dy/(WY_MAX-WY_MIN)*canvas.height; }
+
+// ════════════════════════════════════════════════
+// PARTICLES
+// ════════════════════════════════════════════════
+const particles = [];
+
+class Particle {
+  constructor(x,y,color,life=1,size=2,vxBias=0,vyBias=0){
+    this.x=x; this.y=y; this.color=color;
+    this.vx=(Math.random()-.5)*2.5+vxBias;
+    this.vy=(Math.random()-.5)*2.5+vyBias;
+    this.life=life; this.maxLife=life;
+    this.size=size*(0.5+Math.random()*.5);
+  }
+  update(){
+    this.x+=this.vx; this.y+=this.vy;
+    this.vx*=0.94; this.vy*=0.94;
+    this.life-=0.02;
+    return this.life>0;
+  }
+  draw(){
+    const a=Math.max(0,this.life/this.maxLife);
+    ctx.globalAlpha=a*.9;
+    ctx.fillStyle=this.color;
+    ctx.shadowColor=this.color; ctx.shadowBlur=4;
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.size*a,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1; ctx.shadowBlur=0;
+  }
+}
+
+function spawnTrail(sx,sy,color){
+  if(particles.length<600)
+    particles.push(new Particle(sx,sy,color,0.5,2));
+}
+function spawnBurst(sx,sy,color,n=25){
+  for(let i=0;i<n;i++)
+    particles.push(new Particle(sx,sy,color,1.5,4));
+}
+function spawnConfetti(sx,sy){
+  const cols=['#ffd700','#00f5ff','#39ff14','#ff0080','#ff6a00'];
+  for(let i=0;i<60;i++)
+    particles.push(new Particle(sx,sy,cols[i%cols.length],2,3));
+}
+
+// ════════════════════════════════════════════════
+// STARS
+// ════════════════════════════════════════════════
+const stars=[];
+for(let i=0;i<250;i++){
+  stars.push({
+    x:Math.random()*4000, y:Math.random()*4000,
+    r:Math.random()*1.4+0.2,
+    a:0.3+Math.random()*.7,
+    blink:Math.random()*Math.PI*2,
+    layer:Math.floor(Math.random()*3)
+  });
+}
+const LAYER_SPEEDS=[0.015,0.04,0.09];
+let starOX=0, starOY=0;
+let tw=0;
+
+// ════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════
+let phase=0, phaseT=0, animId=null, idleId=null;
+let paused=false, showVectors=true;
+let speedMult=1;
+const SPEED_OPTIONS=[0.5,1,2,4]; let speedIdx=1;
+let explorerX=0, explorerY=0;
+let trailPoints=[], corrPoints=[];
+let simTime=0;
+let missionDone=false;
+
+const PHASES=[
+  { name:'FASE 1 · DESPLIEGUE DE FUERZAS', dur:180, color:'#00f5ff' },
+  { name:'FASE 2 · MOVIMIENTO POR FUERZAS', dur:240, color:'#ffd700' },
+  { name:'FASE 3 · CORRECCIÓN DE TRAYECTORIA', dur:200, color:'#39ff14' },
+  { name:'✅ MISIÓN COMPLETADA', dur:0, color:'#39ff14' },
+];
+
+function ease(t){ return t<.5?2*t*t:-1+(4-2*t)*t; }
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+// ════════════════════════════════════════════════
+// DRAW HELPERS
+// ════════════════════════════════════════════════
+function drawArrow(x1,y1,x2,y2,color,width=2.5,label='',alpha=1,dashed=false){
+  if(alpha<=0.01) return;
+  const dx=x2-x1, dy=y2-y1;
+  const len=Math.sqrt(dx*dx+dy*dy);
+  if(len<5) return;
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.strokeStyle=color; ctx.fillStyle=color;
+  ctx.lineWidth=width;
+  if(dashed) ctx.setLineDash([6,4]); else ctx.setLineDash([]);
+  ctx.shadowColor=color; ctx.shadowBlur=10;
+  const arrowLen=Math.min(16,len*0.3);
+  const angle=Math.atan2(dy,dx);
+  const ax=x2-Math.cos(angle)*arrowLen, ay=y2-Math.sin(angle)*arrowLen;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(ax,ay); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(ax+Math.cos(angle-Math.PI/7)*arrowLen, ay+Math.sin(angle-Math.PI/7)*arrowLen);
+  ctx.lineTo(ax+Math.cos(angle+Math.PI/7)*arrowLen, ay+Math.sin(angle+Math.PI/7)*arrowLen);
+  ctx.closePath(); ctx.fill();
+  if(label){
+    ctx.shadowBlur=6; ctx.font='bold 11px "Share Tech Mono"';
+    const mx=(x1+x2)/2, my=(y1+y2)/2;
+    ctx.fillText(label, mx+8, my-8);
+  }
+  ctx.restore();
+}
+
+function drawGrid(){
+  ctx.save();
+  ctx.strokeStyle='rgba(0,60,120,0.28)'; ctx.lineWidth=0.5;
+  for(let x=0;x<=70;x+=5){
+    ctx.beginPath(); ctx.moveTo(wx(x),0); ctx.lineTo(wx(x),canvas.height); ctx.stroke();
+  }
+  for(let y=-5;y<=30;y+=5){
+    ctx.beginPath(); ctx.moveTo(0,wy(y)); ctx.lineTo(canvas.width,wy(y)); ctx.stroke();
+  }
+  ctx.strokeStyle='rgba(0,245,255,0.45)'; ctx.lineWidth=1.5; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(wx(0),0); ctx.lineTo(wx(0),canvas.height); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,wy(0)); ctx.lineTo(canvas.width,wy(0)); ctx.stroke();
+  ctx.fillStyle='rgba(0,245,255,0.4)'; ctx.font='10px "Share Tech Mono"';
+  for(let x=0;x<=70;x+=10) if(x){
+    ctx.fillText(x, wx(x)-6, wy(0)+14);
+  }
+  for(let y=5;y<=25;y+=5){
+    ctx.fillText(y, wx(0)+5, wy(y)+4);
+  }
+  ctx.fillText('X', canvas.width-18, wy(0)+14);
+  ctx.fillText('Y', wx(0)+5, 14);
+  ctx.restore();
+}
+
+function drawBg(){
+  const g=ctx.createRadialGradient(canvas.width*.5,canvas.height*.5,0,canvas.width*.5,canvas.height*.5,canvas.width*.9);
+  g.addColorStop(0,'#020820'); g.addColorStop(1,'#000008');
+  ctx.fillStyle=g; ctx.fillRect(0,0,canvas.width,canvas.height);
+  // nebulae
+  [[.2,.3,.25,200,.06],[.8,.7,.2,270,.04],[.5,.15,.3,160,.03]].forEach(([nx,ny,nr,nh,ns])=>{
+    const ng=ctx.createRadialGradient(nx*canvas.width,ny*canvas.height,0,nx*canvas.width,ny*canvas.height,nr*canvas.width);
+    ng.addColorStop(0,`hsla(${nh},70%,30%,${ns})`); ng.addColorStop(1,'transparent');
+    ctx.fillStyle=ng;
+    ctx.beginPath(); ctx.arc(nx*canvas.width,ny*canvas.height,nr*canvas.width,0,Math.PI*2); ctx.fill();
+  });
+  // stars with parallax
+  tw+=0.007;
+  stars.forEach((s,i)=>{
+    const spd=LAYER_SPEEDS[s.layer];
+    const sx=((s.x+starOX*spd)%canvas.width+canvas.width)%canvas.width;
+    const sy=((s.y+starOY*spd)%canvas.height+canvas.height)%canvas.height;
+    const a=s.a*(0.5+0.5*Math.sin(tw*1.4+s.blink+i*.3));
+    ctx.fillStyle=`rgba(255,255,255,${a})`;
+    ctx.beginPath(); ctx.arc(sx,sy,s.r,0,Math.PI*2); ctx.fill();
+  });
+}
+
+function drawPoint(x,y,color,r,label){
+  ctx.save();
+  ctx.shadowColor=color; ctx.shadowBlur=18;
+  ctx.globalAlpha=0.4; ctx.strokeStyle=color; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.arc(x,y,r+8,0,Math.PI*2); ctx.stroke();
+  ctx.globalAlpha=1;
+  ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  if(label){
+    ctx.font='bold 11px "Share Tech Mono"'; ctx.fillStyle=color;
+    ctx.fillText(label,x+r+5,y-r-2);
+  }
+  ctx.restore();
+}
+
+function drawTrailLine(pts,color,dashed=false){
+  if(pts.length<2) return;
+  ctx.save();
+  ctx.strokeStyle=color; ctx.lineWidth=2;
+  if(dashed) ctx.setLineDash([6,5]); else ctx.setLineDash([]);
+  ctx.shadowColor=color; ctx.shadowBlur=6;
+  ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
+  pts.forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.stroke(); ctx.restore();
+}
+
+function drawExplorer(x,y,angle=0){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+  const sz=13;
+  // glow aura
+  const eg=ctx.createRadialGradient(0,0,0,0,0,sz*2.5);
+  eg.addColorStop(0,'rgba(0,245,255,0.22)'); eg.addColorStop(1,'transparent');
+  ctx.fillStyle=eg; ctx.beginPath(); ctx.arc(0,0,sz*2.5,0,Math.PI*2); ctx.fill();
+  // ship
+  ctx.shadowColor='#00f5ff'; ctx.shadowBlur=22;
+  ctx.fillStyle='#00f5ff';
+  ctx.beginPath();
+  ctx.moveTo(sz,0); ctx.lineTo(-sz*.65,sz*.6); ctx.lineTo(-sz*.3,0); ctx.lineTo(-sz*.65,-sz*.6);
+  ctx.closePath(); ctx.fill();
+  // cockpit
+  ctx.fillStyle='rgba(255,255,255,0.9)';
+  ctx.beginPath(); ctx.arc(sz*.15,0,sz*.28,0,Math.PI*2); ctx.fill();
+  // engine exhaust particles
+  if(Math.random()<0.4){
+    const ex=x-sz*Math.cos(angle), ey=y-sz*Math.sin(angle);
+    particles.push(new Particle(ex,ey,'#00f5ff',0.4,1.5,-Math.cos(angle)*1.5,-Math.sin(angle)*1.5));
+    particles.push(new Particle(ex,ey,'#ff6a00',0.3,1,0,0));
+  }
+  ctx.restore();
+}
+
+function drawEnergySource(x,y){
+  const t2=Date.now()/1000;
+  ctx.save();
+  // pulsing rings
+  for(let i=0;i<3;i++){
+    const r=18+i*14+(t2*25+i*35)%38;
+    const a=Math.max(0,1-(r-18)/80);
+    ctx.strokeStyle=`rgba(255,215,0,${a*.5})`; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke();
+  }
+  // star
+  ctx.shadowColor='#ffd700'; ctx.shadowBlur=22;
+  ctx.fillStyle='#ffd700';
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const r2=i%2===0?13:5;
+    const a=i*Math.PI/5-Math.PI/2+t2*.4;
+    i===0?ctx.moveTo(x+Math.cos(a)*r2,y+Math.sin(a)*r2):ctx.lineTo(x+Math.cos(a)*r2,y+Math.sin(a)*r2);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.font='bold 11px "Share Tech Mono"'; ctx.fillStyle='#ffd700';
+  ctx.shadowBlur=8; ctx.fillText('FUENTE (6,10)',x+18,y-16);
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════════
+// CONTROLS
+// ════════════════════════════════════════════════
+function startAnim(){
+  if(animId) return;
+  cancelAnimationFrame(idleId); idleId=null;
+  document.getElementById('btn-play').disabled=true;
+  document.getElementById('btn-pause').disabled=false;
+  log('🚀 Misión iniciada');
+  setTimeout(()=>{
+    document.getElementById('bar-fp').style.width='100%';
+    document.getElementById('bar-fv').style.width=`${510/1044*100}%`;
+    document.getElementById('bar-ff').style.width=`${70.7/1044*100}%`;
+    document.getElementById('bar-ft').style.width=`${474.22/1044*100}%`;
+  },300);
+  phase=0; phaseT=0; missionDone=false;
+  explorerX=wx(0); explorerY=wy(0);
+  dot(0,'active');
+  animId=requestAnimationFrame(loop);
+}
+
+function togglePause(){
+  paused=!paused;
+  document.getElementById('btn-pause').textContent=paused?'▶ REANUDAR':'⏸ PAUSAR';
+  if(!paused){ animId=requestAnimationFrame(loop); }
+}
+
+function resetAnim(){
+  cancelAnimationFrame(animId); animId=null;
+  cancelAnimationFrame(idleId); idleId=null;
+  phase=0; phaseT=0; simTime=0; paused=false;
+  trailPoints=[]; corrPoints=[]; particles.length=0;
+  explorerX=wx(0); explorerY=wy(0);
+  missionDone=false;
+  document.getElementById('btn-play').disabled=false;
+  document.getElementById('btn-pause').disabled=true;
+  document.getElementById('btn-pause').textContent='⏸ PAUSAR';
+  document.getElementById('phase-label').textContent='LISTO PARA REINICIAR';
+  document.getElementById('progress-bar-fill').style.width='0%';
+  ['bar-fp','bar-fv','bar-ff','bar-ft'].forEach(id=>document.getElementById(id).style.width='0%');
+  for(let i=0;i<4;i++) dot(i,'');
+  updateHUD(0,0,'—','—','INICIO','0.00');
+  document.getElementById('log').innerHTML='';
+  log('↺ Simulación reiniciada');
+  idleId=requestAnimationFrame(idleLoop);
+}
+
+function cycleSpeed(){
+  speedIdx=(speedIdx+1)%SPEED_OPTIONS.length;
+  speedMult=SPEED_OPTIONS[speedIdx];
+  document.getElementById('speed-display').textContent=`VELOCIDAD: ${speedMult}×`;
+  log(`⚡ Velocidad → ${speedMult}×`);
+}
+
+function toggleVectors(){
+  showVectors=!showVectors;
+  document.querySelector('.btn-toggle').textContent=showVectors?'👁 VECTORES':'🙈 VECTORES';
+}
+
+function dot(i,state){
+  const d=document.getElementById('dot'+i);
+  if(!d) return;
+  d.className='phase-dot';
+  if(state) d.classList.add(state);
+}
+
+function log(msg){
+  const el=document.getElementById('log');
+  const t2=new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  el.innerHTML=`<div><span style="color:#2a5a7a">${t2}</span> <span style="color:#00f5ff">${msg}</span></div>`+el.innerHTML;
+}
+
+function updateHUD(x,y,vx,vy,fase,simT){
+  setValue('val-x', typeof x==='number'?x.toFixed(2):x);
+  setValue('val-y', typeof y==='number'?y.toFixed(2):y);
+  setValue('val-vx', typeof vx==='number'?vx.toFixed(2)+' m/s':vx);
+  setValue('val-vy', typeof vy==='number'?vy.toFixed(2)+' m/s':vy);
+  setValue('val-fase', fase);
+  setValue('val-t', simT+' s');
+  if(typeof x==='number'){
+    const dx=x-FUENTE.x, dy=y-FUENTE.y;
+    setValue('val-dist', Math.sqrt(dx*dx+dy*dy).toFixed(2)+' u');
+  }
+}
+
+function setValue(id,val){
+  const el=document.getElementById(id);
+  if(!el||el.textContent===val) return;
+  el.textContent=val;
+  el.classList.remove('val-anim');
+  void el.offsetWidth;
+  el.classList.add('val-anim');
+}
+
+// ════════════════════════════════════════════════
+// MAIN LOOP
+// ════════════════════════════════════════════════
+function loop(){
+  if(paused) return;
+  animId=requestAnimationFrame(loop);
+  const spd=speedMult;
+  phaseT+=spd/(PHASES[phase]?.dur||200);
+
+  // update particles
+  for(let i=particles.length-1;i>=0;i--)
+    if(!particles[i].update()) particles.splice(i,1);
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBg(); drawGrid();
+
+  const ox=wx(ORIGIN.x), oy=wy(ORIGIN.y);
+  const fx=wx(FUENTE.x),  fy2=wy(FUENTE.y);
+  const pfx=wx(POS_FINAL.x), pfy=wy(POS_FINAL.y);
+
+  // always draw energy source + origin
+  drawPoint(ox,oy,'#00f5ff',5,'(0,0)');
+  drawEnergySource(fx,fy2);
+
+  // ── PHASE 0: deploy force vectors ─────────────
+  if(phase===0){
+    document.getElementById('phase-label').textContent=PHASES[0].name;
+    document.getElementById('phase-label').style.color=PHASES[0].color;
+    document.getElementById('progress-bar-fill').style.width=`${phaseT*25}%`;
+    simTime+=spd*0.05;
+    updateHUD(0,0,0,0,'DESPLIEGUE FUERZAS',simTime.toFixed(2));
+
+    if(showVectors){
+      const SCALE=0.18;
+      const forces=[
+        [FT.fx,FT.fy,'#ffd700','F⃗T',0],
+        [FORCES[0].fx,FORCES[0].fy,'#00aaff','F⃗p',0.3],
+        [FORCES[1].fx,FORCES[1].fy,'#ff6a00','F⃗v',0.6],
+        [FORCES[2].fx,FORCES[2].fy,'#ff0080','F⃗f',0.8],
+      ];
+      forces.forEach(([ffx,ffy,col,lbl,delay])=>{
+        const a=Math.min(1,Math.max(0,(phaseT*4-delay)));
+        drawArrow(ox,oy,ox+wdx(ffx*SCALE),oy-wdy(ffy*SCALE),col,2.5,lbl,a);
+      });
+    }
+
+    drawExplorer(ox,oy);
+    particles.forEach(p=>p.draw());
+
+    if(phaseT>=1){
+      phase=1; phaseT=0;
+      dot(0,'done'); dot(1,'active');
+      log('🟡 Fase 2: Movimiento por fuerzas');
+    }
+  }
+
+  // ── PHASE 1: move 0 → (56,19) ─────────────────
+  else if(phase===1){
+    const e=ease(Math.min(1,phaseT));
+    const cx=lerp(0,POS_FINAL.x,e);
+    const cy=lerp(0,POS_FINAL.y,e);
+    explorerX=wx(cx); explorerY=wy(cy);
+
+    if(phaseT%0.018<0.006){
+      trailPoints.push({x:explorerX,y:explorerY});
+      spawnTrail(explorerX,explorerY,'rgba(0,200,255,0.8)');
+    }
+
+    drawTrailLine(trailPoints,'#00f5ff',true);
+    particles.forEach(p=>p.draw());
+
+    // speed vecs on explorer
+    if(showVectors){
+      const SCALE=0.06;
+      drawArrow(explorerX,explorerY,explorerX+wdx(FT.fx*SCALE),explorerY-wdy(FT.fy*SCALE),'#ffd700',2,'F⃗T',0.8);
+    }
+
+    drawExplorer(explorerX,explorerY,Math.atan2(-wdy(FT.fy),wdx(FT.fx)));
+    document.getElementById('phase-label').textContent=PHASES[1].name;
+    document.getElementById('phase-label').style.color=PHASES[1].color;
+    document.getElementById('progress-bar-fill').style.width=`${25+phaseT*25}%`;
+    simTime+=spd*0.08;
+    updateHUD(cx,cy,FT.fx/100*.1,FT.fy/100*.1,'MOVIMIENTO',simTime.toFixed(2));
+    document.getElementById('val-fmag').textContent='474.22 N';
+
+    if(phaseT>=1){
+      spawnBurst(explorerX,explorerY,'#ffd700',30);
+      drawPoint(pfx,pfy,'#ff6a00',6,'(56,19)');
+      phase=2; phaseT=0;
+      dot(1,'done'); dot(2,'active');
+      log('🟠 Llegó a (56,19) — iniciando corrección de trayectoria');
+    }
+  }
+
+  // ── PHASE 2: correct (56,19) → (6,10) ─────────
+  else if(phase===2){
+    const e=ease(Math.min(1,phaseT));
+    const cx=lerp(POS_FINAL.x,FUENTE.x,e);
+    const cy=lerp(POS_FINAL.y,FUENTE.y,e);
+    explorerX=wx(cx); explorerY=wy(cy);
+
+    if(phaseT%0.018<0.006){
+      corrPoints.push({x:explorerX,y:explorerY});
+      spawnTrail(explorerX,explorerY,'rgba(57,255,20,0.7)');
+    }
+
+    drawPoint(pfx,pfy,'#ff6a00',5,'(56,19)');
+    drawTrailLine(trailPoints,'#00f5ff',true);
+    drawTrailLine(corrPoints,'#39ff14',false);
+    particles.forEach(p=>p.draw());
+
+    if(showVectors){
+      drawArrow(pfx,pfy,explorerX,explorerY,'#39ff14',2.5,'F⃗C',0.9);
+      const SCALE=0.06;
+      drawArrow(explorerX,explorerY,explorerX+wdx(FC.fx*SCALE),explorerY-wdy(FC.fy*SCALE),'#39ff14',2,'',0.7);
+    }
+
+    drawExplorer(explorerX,explorerY,Math.atan2(-wdy(FC.fy),wdx(FC.fx)));
+    document.getElementById('phase-label').textContent=PHASES[2].name;
+    document.getElementById('phase-label').style.color=PHASES[2].color;
+    document.getElementById('progress-bar-fill').style.width=`${50+phaseT*46}%`;
+    simTime+=spd*0.06;
+    updateHUD(cx,cy,FC.fx/100*.1,FC.fy/100*.1,'CORRECCIÓN',simTime.toFixed(2));
+    document.getElementById('val-fmag').textContent='406.43 N';
+
+    if(phaseT>=1){
+      phase=3; phaseT=0;
+      dot(2,'done'); dot(3,'done');
+      spawnConfetti(explorerX,explorerY);
+      document.getElementById('progress-bar-fill').style.width='100%';
+      updateHUD(FUENTE.x,FUENTE.y,0,0,'COMPLETADA',simTime.toFixed(2));
+      document.getElementById('val-fmag').textContent='0 N';
+      log('✅ ¡Misión completada! Explorador en fuente (6,10)');
+    }
+  }
+
+  // ── PHASE 3: done + celebration ────────────────
+  else if(phase===3){
+    drawPoint(pfx,pfy,'#ff6a00',5,'(56,19)');
+    drawTrailLine(trailPoints,'#00f5ff',true);
+    drawTrailLine(corrPoints,'#39ff14',false);
+    for(let i=particles.length-1;i>=0;i--)
+      if(!particles[i].update()) particles.splice(i,1);
+    particles.forEach(p=>p.draw());
+    if(Math.random()<0.25)
+      spawnTrail(wx(FUENTE.x)+(Math.random()-.5)*50,wy(FUENTE.y)+(Math.random()-.5)*50,
+        `hsl(${Math.random()*360},100%,70%)`);
+    drawExplorer(wx(FUENTE.x),wy(FUENTE.y));
+    document.getElementById('phase-label').textContent=PHASES[3].name;
+    document.getElementById('phase-label').style.color=PHASES[3].color;
+
+    if(!missionDone){
+      missionDone=true;
+      document.getElementById('btn-play').disabled=false;
+    }
+    if(particles.length===0){
+      cancelAnimationFrame(animId); animId=null;
+    }
+  }
+}
+
+// ════════════════════════════════════════════════
+// IDLE LOOP
+// ════════════════════════════════════════════════
+function idleLoop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBg(); drawGrid();
+  drawPoint(wx(0),wy(0),'#00f5ff',5,'(0,0)');
+  drawEnergySource(wx(FUENTE.x),wy(FUENTE.y));
+  drawExplorer(wx(0),wy(0));
+  idleId=requestAnimationFrame(idleLoop);
+}
+
+// ════════════════════════════════════════════════
+// TOOLTIP HOTSPOTS
+// ════════════════════════════════════════════════
+const HOTSPOTS=[
+  {gx:()=>wx(0),   gy:()=>wy(0),  r:20, html:`<b>ORIGEN (0, 0)</b><br>Posición inicial del explorador<br><br>F⃗T = 449.88î + 149.99ĵ<br>|F⃗T| = 474.22 N<br>θ = 18.44°`},
+  {gx:()=>wx(56),  gy:()=>wy(19), r:20, html:`<b>POS. FINAL (56, 19)</b><br>Resultado de la fuerza total<br><br>Iniciando corrección:<br>Δx = −50, Δy = −9<br>|d⃗| = 50.80 u`},
+  {gx:()=>wx(6),   gy:()=>wy(10), r:24, html:`<b>⭐ FUENTE ENERGÍA (6, 10)</b><br>Destino final de la misión<br><br>F⃗C = −400î − 72ĵ<br>|F⃗C| = 406.43 N<br>θ = 190.20°`},
+];
+
+canvas.addEventListener('mousemove',e=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(canvas.width/rect.width);
+  const my=(e.clientY-rect.top)*(canvas.height/rect.height);
+  const tip=document.getElementById('tooltip');
+  let found=false;
+  HOTSPOTS.forEach(h=>{
+    const dx=mx-h.gx(), dy=my-h.gy();
+    if(Math.sqrt(dx*dx+dy*dy)<h.r){
+      tip.innerHTML=h.html;
+      tip.className='show';
+      const px=e.clientX-rect.left+16, py=e.clientY-rect.top-10;
+      tip.style.left=Math.min(px,canvas.width/canvas.width*rect.width-220)+'px';
+      tip.style.top=py+'px';
+      found=true;
+    }
+  });
+  if(!found) tip.className='';
+  // parallax
+  starOX+=(mx-canvas.width/2-starOX)*0.004;
+  starOY+=(my-canvas.height/2-starOY)*0.004;
+});
+canvas.addEventListener('mouseleave',()=>document.getElementById('tooltip').className='');
+
+// ════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════
+log('Sistema listo — presiona ▶ INICIAR');
+idleId=requestAnimationFrame(idleLoop);
+</script>
+</body>
+</html>
